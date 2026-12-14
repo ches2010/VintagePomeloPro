@@ -1,7 +1,8 @@
 name: build-hap
 
-# 轻量构建：不依赖作者的私有 buildenv 镜像与私有子模块，只做 ArkTS + entry native 的 HAP 组装。
-# 完整运行时（Wine/FEX/box64）需要 thirdparty 预编译产物，见 CI.md。
+# 产出未签名 HAP（entry-default-unsigned.hap）。
+# 不依赖作者私有 buildenv 镜像与私有子模块，也不需要任何签名 Secrets。
+# 完整运行时（Wine/FEX/box64）来自 thirdparty 预编译产物，本 workflow 不构建。
 
 on:
   push:
@@ -20,7 +21,8 @@ permissions:
   contents: write
 
 jobs:
-  hap:
+  hap-unsigned:
+    name: unsigned HAP (arm64-v8a)
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -42,13 +44,14 @@ jobs:
           path: .temp/ci-sdk
           key: harmony-sdk-${{ hashFiles('ci/harmony-sdk.lock.json') }}
 
-      - name: Download HarmonyOS SDK (verified)
+      - name: Download HarmonyOS SDK (sha256 verified)
         if: steps.sdk-cache.outputs.cache-hit != 'true'
         run: |
           set -euxo pipefail
           mkdir -p .temp/ci-sdk
           ARCHIVE="$(python3 -c "import json;print(json.load(open('ci/harmony-sdk.lock.json'))['archive'])")"
           python3 scripts/prepare_ci_harmony_sdk.py download --archive ".temp/ci-sdk/${ARCHIVE}"
+          ls -lh .temp/ci-sdk
 
       - name: Install HarmonyOS SDK
         run: |
@@ -58,68 +61,69 @@ jobs:
           python3 scripts/prepare_ci_harmony_sdk.py install \
             --archive ".temp/ci-sdk/${ARCHIVE}" --destination "$SDK_ROOT"
           TOOLS="$SDK_ROOT/command-line-tools"
-          test -x "$TOOLS/bin/hvigorw" || { echo "::error::hvigorw missing"; ls "$TOOLS"; exit 1; }
+          test -x "$TOOLS/bin/hvigorw" || { echo "::error::hvigorw missing"; find "$SDK_ROOT" -maxdepth 2 -type d; exit 1; }
           echo "TOOLS=$TOOLS" >> "$GITHUB_ENV"
           echo "$TOOLS/bin" >> "$GITHUB_PATH"
           echo "DEVECO_SDK_HOME=$TOOLS/sdk" >> "$GITHUB_ENV"
           echo "OHOS_SDK_HOME=$TOOLS/sdk" >> "$GITHUB_ENV"
           echo "HOS_SDK_HOME=$TOOLS/sdk" >> "$GITHUB_ENV"
+          "$TOOLS/bin/hvigorw" --version || true
 
-      - name: Materialize build-profile.json5 and signing material
-        env:
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
-          SIGN_P12_BASE64: ${{ secrets.SIGN_P12_BASE64 }}
-          SIGN_CER_BASE64: ${{ secrets.SIGN_CER_BASE64 }}
-          SIGN_P7B_BASE64: ${{ secrets.SIGN_P7B_BASE64 }}
+      - name: Install ohpm dependencies
+        run: |
+          set -euxo pipefail
+          if command -v ohpm >/dev/null 2>&1; then
+            ohpm config set strict_ssl false || true
+            ohpm install --all || ohpm install
+          else
+            echo "::warning::ohpm not found in SDK bin"; ls "$TOOLS/bin"
+          fi
+
+      - name: Strip signing config (unsigned build)
         run: |
           set -euo pipefail
-          test -n "${SIGN_P12_BASE64:-}" || { echo "::error::缺少签名 Secrets，见 CI.md"; exit 1; }
-          mkdir -p .ohos
-          printf '%s' "$SIGN_P12_BASE64" | base64 -d > .ohos/release.p12
-          printf '%s' "$SIGN_CER_BASE64" | base64 -d > .ohos/release.cer
-          printf '%s' "$SIGN_P7B_BASE64" | base64 -d > .ohos/release.p7b
+          test -f build-profile.json5.example || { echo "::error::缺少 build-profile.json5.example"; exit 1; }
           python3 - <<'EOF'
-          import json, os, pathlib, re
+          import json, pathlib, re
           src = pathlib.Path('build-profile.json5.example').read_text(encoding='utf-8')
           data = json.loads(re.sub(r'(?m)^\s*//.*$', '', src))
-          for cfg in data.get('app', {}).get('signingConfigs', []):
-              m = cfg.setdefault('material', {})
-              m['certpath'] = './.ohos/release.cer'
-              m['profile'] = './.ohos/release.p7b'
-              m['storeFile'] = './.ohos/release.p12'
-              m['keyAlias'] = os.environ['KEY_ALIAS']
-              m['keyPassword'] = os.environ['KEY_PASSWORD']
-              m['storePassword'] = os.environ['STORE_PASSWORD']
+          app = data.setdefault('app', {})
+          app['signingConfigs'] = []
+          for product in app.get('products', []):
+              product.pop('signingConfig', None)
           pathlib.Path('build-profile.json5').write_text(
               json.dumps(data, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
+          print('signingConfigs:', app['signingConfigs'])
+          print('products:', [p.get('name') for p in app.get('products', [])])
           EOF
 
       - name: hvigor sync
         run: hvigorw --sync --no-daemon --stacktrace
 
-      - name: assembleHap
+      - name: assembleHap (unsigned)
         run: |
           set -euo pipefail
           hvigorw --mode module -p product=default -p buildMode=release \
             assembleHap --no-daemon --stacktrace
-          find . -name '*.hap' -not -path '*/node_modules/*' -printf '%p %k KB\n'
+          echo '--- hap outputs ---'
+          find . -name '*.hap' -not -path '*/node_modules/*' -printf '%p  %k KB\n'
 
-      - name: Upload HAP
+      - name: Upload unsigned HAP
         uses: actions/upload-artifact@v4
         with:
-          name: hap-${{ github.sha }}
-          path: '**/*.hap'
+          name: hap-unsigned-${{ github.sha }}
+          path: |
+            entry/build/**/outputs/**/*.hap
+            **/*unsigned*.hap
           if-no-files-found: error
           retention-days: 14
 
-      - name: Publish HAP with license bundle
+      - name: Publish unsigned HAP with license bundle
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            **/*.hap
+            **/*unsigned*.hap
             LICENSE
             LICENSING.md
             THIRD_PARTY_NOTICES.md
