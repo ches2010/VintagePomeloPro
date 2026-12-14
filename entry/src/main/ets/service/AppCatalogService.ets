@@ -16,6 +16,7 @@ import {
 } from '../model/AppModels';
 import { AppSettingsStore } from './AppSettingsStore';
 import { SteamLocalService } from '../steam/SteamLocalService';
+import { BattleNetLocalService } from './battlenet/BattleNetLocalService';
 import { SteamCatalogScope, steamCatalogPathKind } from '../steam/SteamLocalRules';
 import { DesktopModeService, MODE_VIRTUAL } from './DesktopModeService';
 import { DeviceCapabilityPolicy } from '../common/DeviceCapabilityPolicy';
@@ -471,6 +472,10 @@ export class AppCatalogService {
     const merged: AppDescriptor[] = [];
     const builtins = this.loadBuiltins();
     builtins.forEach((item: AppDescriptor) => merged.push(item));
+
+    // 战网库：装在 Wine prefix 内，与 games/ 目录无关，因此不受 games 目录可用性约束。
+    const battleNet = BattleNetLocalService.getInstance().scan();
+    battleNet.forEach((item: AppDescriptor) => merged.push(item));
 
     const directoryStatus = this.ensureGamesDirectory();
     // Resolve Steam ownership once, then use identical boundaries for both
