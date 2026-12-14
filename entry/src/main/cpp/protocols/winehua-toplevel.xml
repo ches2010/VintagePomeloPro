@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<protocol name="winehua_toplevel">
+  <interface name="winehua_toplevel" version="2">
+    <description summary="WineHua toplevel mobile attributes">
+      Vendor protocol between Wine's wayland driver and the WineHua compositor.
+
+      Base xdg-shell cannot express Win32 modal dialog relations (an owned
+      popup whose owner is disabled), so Wine reports them here; the
+      compositor uses the relation to keep the dialog above its owner and to
+      block input routed to a disabled owner window.
+    </description>
+
+    <request name="set_modal">
+      <description summary="Set or clear the modal relation of a toplevel">
+        surface: the dialog toplevel; owner_surface: its owner toplevel
+        (NULL when clearing); modal: 1 = apply, 0 = release.
+      </description>
+      <arg name="surface" type="object" interface="wl_surface"/>
+      <arg name="owner_surface" type="object" interface="wl_surface" allow-null="true"/>
+      <arg name="modal" type="uint"/>
+    </request>
+    <request name="set_direct_drawable" since="2">
+      <description summary="Bind one native Vulkan producer to its exact drawable">
+        The drawable must be a real subsurface of owner_surface in the same
+        Wayland client. Width and height describe its native queue, not the
+        parent window. Visibility does not show or activate a Win32 window.
+        A NULL owner suppresses composition while retaining a live WSI queue.
+      </description>
+      <arg name="surface" type="object" interface="wl_surface"/>
+      <arg name="owner_surface" type="object" interface="wl_surface" allow-null="true"/>
+      <arg name="width" type="int"/>
+      <arg name="height" type="int"/>
+      <arg name="visible" type="uint"/>
+    </request>
+  </interface>
+</protocol>

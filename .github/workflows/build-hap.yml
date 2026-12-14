@@ -1,0 +1,127 @@
+name: build-hap
+
+# 轻量构建：不依赖作者的私有 buildenv 镜像与私有子模块，只做 ArkTS + entry native 的 HAP 组装。
+# 完整运行时（Wine/FEX/box64）需要 thirdparty 预编译产物，见 CI.md。
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+    paths-ignore:
+      - '**.md'
+      - '.github/**'
+  workflow_dispatch:
+
+concurrency:
+  group: build-hap-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  hap:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: false
+          fetch-depth: 1
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Cache HarmonyOS command-line tools
+        id: sdk-cache
+        uses: actions/cache@v4
+        with:
+          path: .temp/ci-sdk
+          key: harmony-sdk-${{ hashFiles('ci/harmony-sdk.lock.json') }}
+
+      - name: Download HarmonyOS SDK (verified)
+        if: steps.sdk-cache.outputs.cache-hit != 'true'
+        run: |
+          set -euxo pipefail
+          mkdir -p .temp/ci-sdk
+          ARCHIVE="$(python3 -c "import json;print(json.load(open('ci/harmony-sdk.lock.json'))['archive'])")"
+          python3 scripts/prepare_ci_harmony_sdk.py download --archive ".temp/ci-sdk/${ARCHIVE}"
+
+      - name: Install HarmonyOS SDK
+        run: |
+          set -euxo pipefail
+          ARCHIVE="$(python3 -c "import json;print(json.load(open('ci/harmony-sdk.lock.json'))['archive'])")"
+          SDK_ROOT="$RUNNER_TEMP/vpp-harmony"
+          python3 scripts/prepare_ci_harmony_sdk.py install \
+            --archive ".temp/ci-sdk/${ARCHIVE}" --destination "$SDK_ROOT"
+          TOOLS="$SDK_ROOT/command-line-tools"
+          test -x "$TOOLS/bin/hvigorw" || { echo "::error::hvigorw missing"; ls "$TOOLS"; exit 1; }
+          echo "TOOLS=$TOOLS" >> "$GITHUB_ENV"
+          echo "$TOOLS/bin" >> "$GITHUB_PATH"
+          echo "DEVECO_SDK_HOME=$TOOLS/sdk" >> "$GITHUB_ENV"
+          echo "OHOS_SDK_HOME=$TOOLS/sdk" >> "$GITHUB_ENV"
+          echo "HOS_SDK_HOME=$TOOLS/sdk" >> "$GITHUB_ENV"
+
+      - name: Materialize build-profile.json5 and signing material
+        env:
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          SIGN_P12_BASE64: ${{ secrets.SIGN_P12_BASE64 }}
+          SIGN_CER_BASE64: ${{ secrets.SIGN_CER_BASE64 }}
+          SIGN_P7B_BASE64: ${{ secrets.SIGN_P7B_BASE64 }}
+        run: |
+          set -euo pipefail
+          test -n "${SIGN_P12_BASE64:-}" || { echo "::error::缺少签名 Secrets，见 CI.md"; exit 1; }
+          mkdir -p .ohos
+          printf '%s' "$SIGN_P12_BASE64" | base64 -d > .ohos/release.p12
+          printf '%s' "$SIGN_CER_BASE64" | base64 -d > .ohos/release.cer
+          printf '%s' "$SIGN_P7B_BASE64" | base64 -d > .ohos/release.p7b
+          python3 - <<'EOF'
+          import json, os, pathlib, re
+          src = pathlib.Path('build-profile.json5.example').read_text(encoding='utf-8')
+          data = json.loads(re.sub(r'(?m)^\s*//.*$', '', src))
+          for cfg in data.get('app', {}).get('signingConfigs', []):
+              m = cfg.setdefault('material', {})
+              m['certpath'] = './.ohos/release.cer'
+              m['profile'] = './.ohos/release.p7b'
+              m['storeFile'] = './.ohos/release.p12'
+              m['keyAlias'] = os.environ['KEY_ALIAS']
+              m['keyPassword'] = os.environ['KEY_PASSWORD']
+              m['storePassword'] = os.environ['STORE_PASSWORD']
+          pathlib.Path('build-profile.json5').write_text(
+              json.dumps(data, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
+          EOF
+
+      - name: hvigor sync
+        run: hvigorw --sync --no-daemon --stacktrace
+
+      - name: assembleHap
+        run: |
+          set -euo pipefail
+          hvigorw --mode module -p product=default -p buildMode=release \
+            assembleHap --no-daemon --stacktrace
+          find . -name '*.hap' -not -path '*/node_modules/*' -printf '%p %k KB\n'
+
+      - name: Upload HAP
+        uses: actions/upload-artifact@v4
+        with:
+          name: hap-${{ github.sha }}
+          path: '**/*.hap'
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Publish HAP with license bundle
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            **/*.hap
+            LICENSE
+            LICENSING.md
+            THIRD_PARTY_NOTICES.md
+            licenses/**
+          fail_on_unmatched_files: false

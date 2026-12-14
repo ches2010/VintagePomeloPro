@@ -1,0 +1,36 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "module description"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "description"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "旧柚Pro"
+    },
+    {
+      "name": "download_permission",
+      "value": "Access ~/Download"
+    },
+    {
+      "name": "documents_permission",
+      "value": "Access ~/Documents"
+    },
+    {
+      "name": "microphone_permission",
+      "value": "Capture microphone audio for Windows apps"
+    },
+    {
+      "name": "vibrate_permission",
+      "value": "将 Windows 游戏的手柄震动传到已连接的手柄"
+    },
+    {
+      "name": "clipboard_permission",
+      "value": "用于在 Windows 游戏和系统应用之间复制、粘贴文字"
+    }
+  ]
+}

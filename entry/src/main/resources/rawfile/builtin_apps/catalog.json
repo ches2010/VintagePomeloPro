@@ -1,0 +1,119 @@
+{
+  "version": 1,
+  "apps": [
+  {
+    "id": "builtin-desktop",
+    "title": "Wine 桌面",
+    "launchKind": "wine-desktop",
+    "launchParams": { "executable": "explorer.exe", "arguments": [], "workingDirectory": "" },
+      "cover": ""
+    },
+  {
+    "id": "builtin-explorer",
+    "title": "文件资源管理器",
+    "launchKind": "wine-system",
+    "launchParams": { "executable": "explorer.exe", "arguments": ["Z:\\"], "workingDirectory": "" },
+      "cover": ""
+    },
+    {
+      "id": "builtin-winecfg",
+      "title": "Wine 配置",
+      "launchKind": "wine-system",
+      "launchParams": { "executable": "winecfg.exe", "arguments": [], "workingDirectory": "" },
+      "cover": ""
+    },
+    {
+      "id": "builtin-control",
+      "title": "控制面板",
+      "launchKind": "wine-system",
+      "launchParams": { "executable": "control.exe", "arguments": [], "workingDirectory": "" },
+      "cover": ""
+    },
+    {
+      "id": "builtin-taskmgr",
+      "title": "任务管理器",
+      "launchKind": "wine-system",
+      "launchParams": { "executable": "taskmgr.exe", "arguments": [], "workingDirectory": "" },
+      "cover": ""
+    },
+    {
+      "id": "builtin-regedit",
+      "title": "注册表编辑器",
+      "launchKind": "wine-system",
+      "launchParams": { "executable": "regedit.exe", "arguments": [], "workingDirectory": "" },
+      "cover": ""
+    },
+    {
+      "id": "builtin-cmd",
+      "title": "命令提示符",
+      "launchKind": "wine-system",
+      "launchParams": { "executable": "wineconsole.exe", "arguments": ["cmd.exe"], "workingDirectory": "" },
+      "cover": ""
+    },
+    {
+      "id": "builtin-notepad",
+      "title": "记事本",
+      "launchKind": "wine-system",
+      "launchParams": { "executable": "C:\\windows\\system32\\notepad.exe", "arguments": [], "workingDirectory": "" },
+      "cover": ""
+    },
+    {
+      "id": "builtin-graphics-smoke",
+      "title": "图形测试",
+      "launchKind": "wine-system",
+      "launchParams": {
+        "executable": "/data/storage/el2/base/files/wine/builtin-tests/winehua_graphics_smoke.exe",
+        "workingDirectory": "/data/storage/el2/base/files/wine/builtin-tests"
+      },
+      "cover": ""
+    },
+    {
+      "id": "builtin-dxvk-cube",
+      "renderModes": ["dxvk_1_10", "dxvk_2_6"],
+      "title": "DXVK 立方体测试",
+      "launchKind": "wine-system",
+      "launchParams": {
+        "executable": "/data/storage/el2/base/files/wine/builtin-tests/winehua_d3d_switch_cube.exe",
+        "arguments": ["--d3d11"],
+        "workingDirectory": "/data/storage/el2/base/files/wine/builtin-tests"
+      },
+      "cover": ""
+    },
+    {
+      "id": "builtin-audio-smoke",
+      "title": "音频测试",
+      "launchKind": "wine-system",
+      "launchParams": {
+        "executable": "/data/storage/el2/base/files/wine/builtin-tests/winehua_audio_smoke.exe",
+        "arguments": ["--automation", "--seconds", "3", "--test-id", "builtin-audio-smoke",
+          "--result", "C:\\smoke\\results\\builtin-audio-smoke.json"],
+        "workingDirectory": "/data/storage/el2/base/files/wine/builtin-tests"
+      },
+      "cover": ""
+    },
+    {
+      "id": "builtin-vkd3d-triangle",
+      "renderModes": ["vkd3d_limited_500k", "vkd3d_limited_500k_direct"],
+      "title": "VKD3D 三角形测试",
+      "launchKind": "wine-system",
+      "launchParams": {
+        "executable": "/data/storage/el2/base/files/wine/vkd3d/demos/triangle.exe",
+        "arguments": [],
+        "workingDirectory": "/data/storage/el2/base/files/wine/vkd3d/demos"
+      },
+      "cover": ""
+    },
+    {
+      "id": "builtin-vkd3d-gears",
+      "renderModes": ["vkd3d_limited_500k", "vkd3d_limited_500k_direct"],
+      "title": "VKD3D 齿轮测试",
+      "launchKind": "wine-system",
+      "launchParams": {
+        "executable": "/data/storage/el2/base/files/wine/vkd3d/demos/gears.exe",
+        "arguments": [],
+        "workingDirectory": "/data/storage/el2/base/files/wine/vkd3d/demos"
+      },
+      "cover": ""
+    }
+  ]
+}
