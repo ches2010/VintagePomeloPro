@@ -19,7 +19,16 @@
 ## 本镜像的修改
 
 1. 新增 `.github/workflows/build-hap.yml`：不依赖私有构建环境的轻量 HAP 构建。
-2. 将上游两个 workflow 移至 `.github/workflows-disabled/`：
+2. 新增战网（Battle.net）库接入（参考 DroidDeck 的 `stores/battlenet/BattleNetStore.kt` 与
+   `tools/linuxfs/overlay/usr/local/bin/droiddeck-battlenet`）：
+   - `entry/src/main/ets/service/battlenet/BattleNetRules.ets`：product.db（protobuf）解析、
+     system.reg 回退、产品表、路径换算
+   - `entry/src/main/ets/service/battlenet/BattleNetLocalService.ets`：扫描 prefix 并生成 `AppDescriptor`
+   - `entry/src/test/BattleNetRules.test.ets`：规则单测
+   - `entry/src/main/ets/service/AppCatalogService.ets`：`scan()` 合并战网卡片
+   启动沿用现有 `WINE_EXE` 通道：`Battle.net Launcher.exe --exec=launch <product>`。
+
+3. 将上游两个 workflow 移至 `.github/workflows-disabled/`：
    - `build.yml`、`build-arm64-native.yml` 都依赖 `ghcr.io/panedioic/winehua-buildenv`（作者的私有镜像）与 `winehua/wine`、`winehua/box64`、`winehua/mesa-ohos` 三个私有子模块。本镜像没有这些访问权，直接运行必然失败，故默认停用。取得授权后移回 `.github/workflows/` 即可恢复。
 
 ## 未关闭的许可问题
