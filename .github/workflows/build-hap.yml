@@ -86,7 +86,10 @@ jobs:
           python3 - <<'EOF'
           import json, pathlib, re
           src = pathlib.Path('build-profile.json5.example').read_text(encoding='utf-8')
-          data = json.loads(re.sub(r'(?m)^\s*//.*$', '', src))
+          # JSON5: 先去掉整行注释，再去掉尾随逗号，否则 json.loads 直接失败
+          text = re.sub(r'(?m)^\s*//.*$', '', src)
+          text = re.sub(r',(\s*[}\]])', r'\1', text)
+          data = json.loads(text)
           app = data.setdefault('app', {})
           app['signingConfigs'] = []
           for product in app.get('products', []):
@@ -95,6 +98,7 @@ jobs:
               json.dumps(data, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
           print('signingConfigs:', app['signingConfigs'])
           print('products:', [p.get('name') for p in app.get('products', [])])
+          print('modules:', [m.get('name') for m in data.get('modules', [])])
           EOF
 
       - name: hvigor sync
@@ -107,6 +111,8 @@ jobs:
             assembleHap --no-daemon --stacktrace
           echo '--- hap outputs ---'
           find . -name '*.hap' -not -path '*/node_modules/*' -printf '%p  %k KB\n'
+          test -s entry/build/default/outputs/default/entry-default-unsigned.hap \
+            || { echo '::error::entry-default-unsigned.hap not produced'; find entry/build -name '*.hap' -o -name '*.log' | head; exit 1; }
 
       - name: Upload unsigned HAP
         uses: actions/upload-artifact@v4
